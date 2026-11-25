@@ -1236,3 +1236,8 @@
 .composer[data-rows-resizing] > .composer-input-label {
   align-self: start;
 }
+
+.composer-refine-trigger {
+  font-size: var(--openbot-icon-sm);
+  line-height: 1;
+}

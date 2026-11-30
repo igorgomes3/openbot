@@ -120,6 +120,7 @@ interface ComposerEditorProps {
   onSubmit: () => void;
   onSteer?: (() => void) | undefined;
   onArrowUpWhenEmpty?: (() => boolean) | undefined;
+  onRefine?: (() => void) | undefined;
   sendShortcut?: SendShortcut | undefined;
   onOpenAttachment?: ((attachment: DraftAttachment) => void) | undefined;
   onPasteFiles?:
@@ -950,6 +951,11 @@ export function ComposerEditor(props: ComposerEditorProps) {
       event.preventDefault();
       emitValue();
       updateMention();
+      return;
+    }
+    if (props.onRefine && !event.altKey && event.key.toLowerCase() === "e" && event.shiftKey && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      props.onRefine();
       return;
     }
     if (event.key === "Tab" && props.onSteer && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey) {

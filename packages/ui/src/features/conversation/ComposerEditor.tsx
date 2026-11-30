@@ -944,7 +944,13 @@ export function ComposerEditor(props: ComposerEditorProps) {
       updateMention();
       return;
     }
-    if (props.onRefine && !event.altKey && event.key.toLowerCase() === "e" && event.shiftKey && (event.ctrlKey || event.metaKey)) {
+    if (
+      props.onRefine &&
+      !event.altKey &&
+      event.key.toLowerCase() === "e" &&
+      event.shiftKey &&
+      (event.ctrlKey || event.metaKey)
+    ) {
       event.preventDefault();
       props.onRefine();
       return;

@@ -77,12 +77,19 @@ import { copyComposerSelection, readComposerCopy } from "./composer-clipboard";
 import { createComposerResize } from "./composer-resize";
 import { useConversationController } from "./conversation-controller-context";
 import { composerDraftKey } from "./conversation-keys";
+import { conversationPort } from "./conversation-port";
 import { useConversationViewScope } from "./conversation-scope";
 import { conversationOwnerId, currentConversationTarget } from "./stores/composer-store";
 import { voiceStopNoticeText } from "./voice-status";
 
 const [dismissedCompactions, setDismissedCompactions] = createSignal<Record<string, string>>({});
 const [dismissedUsageLimits, setDismissedUsageLimits] = createStore<Record<string, Record<string, string>>>({});
+
+type PromptRefineState =
+  | { phase: "idle" }
+  | { phase: "working"; draft: string }
+  | { phase: "ready"; draft: string; text: string }
+  | { phase: "failed"; draft: string; error: string };
 
 export function ConversationComposer() {
   const {
@@ -186,6 +193,58 @@ export function ConversationComposer() {
         ? t("composer.placeholder.message", { name: props.agent.name })
         : t("composer.placeholder.messageAgent");
   const [skillPickerRequest, setSkillPickerRequest] = createSignal(0);
+  const [promptRefine, setPromptRefine] = createSignal<PromptRefineState>({ phase: "idle" });
+  let promptRefineRequest = 0;
+  const promptRefineInstruction = (draft: string) =>
+    [
+      "Ignore o enquadramento de pergunta lateral: você não está respondendo à mensagem. Sua única tarefa é reescrever o rascunho abaixo.",
+      "Reescreva a mensagem abaixo para que o agente entenda melhor.",
+      "Mantenha o idioma, a intenção e o escopo; não acrescente requisitos que a pessoa não pediu.",
+      "Preserve caminhos, identificadores, comandos, código, URLs, mensagens de erro e números.",
+      "Não responda nem execute a mensagem. Devolva somente a mensagem reescrita, sem preâmbulo, aspas ou cerca de código.",
+      "",
+      "<draft>",
+      draft,
+      "</draft>",
+    ].join("\n");
+  const runPromptRefine = (draft = currentDraft().text) => {
+    const agentId = props.agent?.id;
+    if (!agentId || !draft.trim() || promptRefine().phase === "working") return;
+    const request = ++promptRefineRequest;
+    setPromptRefine({ phase: "working", draft });
+    conversationPort()
+      .agent.askSideQuestion({ agentId, question: promptRefineInstruction(draft), earlier: [] }, props.server?.id)
+      .then(
+        (answer) => {
+          if (request !== promptRefineRequest) return;
+          const text = answer.trim().replace(/^```[^\n]*\n?|```$/g, "").trim();
+          setPromptRefine(
+            text
+              ? { phase: "ready", draft, text }
+              : { phase: "failed", draft, error: "O modelo não devolveu uma reescrita." },
+          );
+        },
+        (error) => {
+          if (request !== promptRefineRequest) return;
+          setPromptRefine({
+            phase: "failed",
+            draft,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        },
+      );
+  };
+  const adoptPromptRefine = () => {
+    const current = promptRefine();
+    if (current.phase !== "ready") return;
+    promptRefineRequest++;
+    updateCurrentDraft({ text: current.text });
+    setPromptRefine({ phase: "idle" });
+  };
+  const discardPromptRefine = () => {
+    promptRefineRequest++;
+    setPromptRefine({ phase: "idle" });
+  };
   const pickSkill = () => (channel ? undefined : () => setSkillPickerRequest((current) => current + 1));
   const teachTask = () => (channel || !canTeachBrowserTask() ? undefined : () => void openBrowserTeach());
   const askSideQuestion = () => {
@@ -580,6 +639,63 @@ export function ConversationComposer() {
           )}
         </Show>
         <div class="composer-stack">
+          <ComposerStackCard when={promptRefine().phase === "idle" ? null : promptRefine()}>
+            {(state) => {
+              const current = state();
+              return (
+                <section class="prompt-refine-card" data-phase={current.phase} aria-label="Prompt refinado">
+                  <header>
+                    <span class="prompt-refine-spark" aria-hidden="true">
+                      ✦
+                    </span>
+                    <b>Prompt refinado</b>
+                    <small>
+                      {current.phase === "working"
+                        ? "Reescrevendo com o modelo atual…"
+                        : "Sua mensagem só muda quando você adotar."}
+                    </small>
+                  </header>
+                  {current.phase === "working" && (
+                    <p class="prompt-refine-wait" role="status">
+                      Reescrevendo…
+                    </p>
+                  )}
+                  {current.phase === "failed" && (
+                    <p class="prompt-refine-error" role="alert">
+                      {current.error}
+                    </p>
+                  )}
+                  {current.phase === "ready" && <div class="prompt-refine-text">{current.text}</div>}
+                  {(current.phase === "ready" || current.phase === "failed") && (
+                    <footer>
+                      <s class="prompt-refine-original" title={current.draft}>
+                        {current.draft}
+                      </s>
+                      <button type="button" class="prompt-refine-action" onClick={discardPromptRefine}>
+                        Descartar
+                      </button>
+                      <button
+                        type="button"
+                        class="prompt-refine-action"
+                        onClick={() => runPromptRefine(current.draft)}
+                      >
+                        Tentar de novo
+                      </button>
+                      {current.phase === "ready" && (
+                        <button
+                          type="button"
+                          class="prompt-refine-action prompt-refine-adopt"
+                          onClick={adoptPromptRefine}
+                        >
+                          Adotar
+                        </button>
+                      )}
+                    </footer>
+                  )}
+                </section>
+              );
+            }}
+          </ComposerStackCard>
           <ComposerStackCard when={awaitingVisible() && awaitingReplies()}>
             {(items) => (
               <AwaitingReplies
@@ -927,6 +1043,7 @@ export function ConversationComposer() {
               }}
               onSubmit={submitComposer}
               onSteer={steerOnTab()}
+              onRefine={() => runPromptRefine()}
               sendShortcut={deviceSendShortcut(props.platform)}
               dictation={{ text: voiceLiveText(), final: voicePhase() === "transcribing" }}
               onPasteFiles={(files, selection, text) => pasteFiles(files, selection, undefined, text)}
@@ -974,6 +1091,16 @@ export function ConversationComposer() {
               newChat={newChatMenuItem()}
             />
             <div class="composer-primary-actions">
+              <button
+                type="button"
+                class="composer-button composer-refine-trigger"
+                aria-label="Refinar prompt (Ctrl+Shift+E)"
+                title="Refinar prompt (Ctrl+Shift+E)"
+                disabled={!currentDraft().text.trim() || promptRefine().phase === "working" || submitting()}
+                onClick={() => runPromptRefine()}
+              >
+                <span aria-hidden="true">✦</span>
+              </button>
               <Show when={contextUsageView(context())}>
                 {(usage) => (
                   <ContextUsageMeter newChat={newChat()} compact={props.onCompactAgentContext} usage={usage()} />

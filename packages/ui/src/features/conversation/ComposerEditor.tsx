@@ -116,6 +116,7 @@ interface ComposerEditorProps {
   onValueChange: (value: string) => void;
   onSubmit: () => void;
   onSteer?: (() => void) | undefined;
+  onRefine?: (() => void) | undefined;
   sendShortcut?: SendShortcut | undefined;
   onOpenAttachment?: ((attachment: DraftAttachment) => void) | undefined;
   onPasteFiles?:
@@ -920,6 +921,11 @@ export function ComposerEditor(props: ComposerEditorProps) {
     const sendShortcut: SendShortcut = props.sendShortcut ?? "enter";
     if (isComposing || event.isComposing || event.keyCode === 229 || event.key === "Process") return;
     if (handleMentionPickerKeyDown(event)) return;
+    if (props.onRefine && !event.altKey && event.key.toLowerCase() === "e" && event.shiftKey && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      props.onRefine();
+      return;
+    }
     if (event.key === "Tab" && props.onSteer && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey) {
       event.preventDefault();
       props.onSteer();

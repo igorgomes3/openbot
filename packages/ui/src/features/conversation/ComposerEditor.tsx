@@ -921,7 +921,13 @@ export function ComposerEditor(props: ComposerEditorProps) {
     const sendShortcut: SendShortcut = props.sendShortcut ?? "enter";
     if (isComposing || event.isComposing || event.keyCode === 229 || event.key === "Process") return;
     if (handleMentionPickerKeyDown(event)) return;
-    if (props.onRefine && !event.altKey && event.key.toLowerCase() === "e" && event.shiftKey && (event.ctrlKey || event.metaKey)) {
+    if (
+      props.onRefine &&
+      !event.altKey &&
+      event.key.toLowerCase() === "e" &&
+      event.shiftKey &&
+      (event.ctrlKey || event.metaKey)
+    ) {
       event.preventDefault();
       props.onRefine();
       return;

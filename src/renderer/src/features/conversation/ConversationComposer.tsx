@@ -200,7 +200,10 @@ export function ConversationComposer() {
       .then(
         (answer) => {
           if (request !== promptRefineRequest) return;
-          const text = answer.trim().replace(/^```[^\n]*\n?|```$/g, "").trim();
+          const text = answer
+            .trim()
+            .replace(/^```[^\n]*\n?|```$/g, "")
+            .trim();
           setPromptRefine(
             text
               ? { phase: "ready", draft, text }
@@ -644,11 +647,7 @@ export function ConversationComposer() {
                       <button type="button" class="prompt-refine-action" onClick={discardPromptRefine}>
                         Descartar
                       </button>
-                      <button
-                        type="button"
-                        class="prompt-refine-action"
-                        onClick={() => runPromptRefine(current.draft)}
-                      >
+                      <button type="button" class="prompt-refine-action" onClick={() => runPromptRefine(current.draft)}>
                         Tentar de novo
                       </button>
                       {current.phase === "ready" && (
